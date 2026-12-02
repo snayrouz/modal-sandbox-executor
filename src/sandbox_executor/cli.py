@@ -22,7 +22,7 @@ from .common.metrics import percentile, summarize
 from .common.store import JsonlStore, new_run_id
 from .hostile import CASES, evaluate, plant_canary
 from .policy import Policy, Request
-from .scheduler import FairScheduler
+from .scheduler import FairScheduler, SharedFifo
 from .service import Executor
 
 LEDGER = Path("results/spend_ledger.jsonl")
@@ -150,8 +150,11 @@ async def cmd_fairness(args, policy: Policy) -> int:
     n, est = plan("fairness", policy, [], 0, 1)
 
     async def body(backend, store, run_id):
-        sched = FairScheduler(capacity=args.capacity, tenant_cap=max(1, args.capacity - 2),
-                              tenant_queue=1000)
+        sched = (SharedFifo(args.capacity) if args.baseline else
+                 FairScheduler(capacity=args.capacity, tenant_cap=max(1, args.capacity - 2),
+                               tenant_queue=1000))
+        print(f"  scheduler: {'shared FIFO (baseline)' if args.baseline else 'fair'}, "
+              f"capacity {sched.capacity}, per-tenant cap {sched.tenant_cap}")
         ex = Executor(backend, policy, sched, store)
         work = "import time; time.sleep(1); print('done')"
         burst = [asyncio.create_task(ex.execute(Request(work, tenant="tenant-a", request_id=f"a-{i}")))
@@ -164,7 +167,8 @@ async def cmd_fairness(args, policy: Policy) -> int:
         for t in ("tenant-a", "tenant-b"):
             w = [r.queue_wait_s for r in rs if r.tenant == t and r.queue_wait_s is not None]
             print(f"  {t}: {len(w)} jobs, queue wait p50 {percentile(w, 50):.3f}s max {max(w):.3f}s")
-        store.append({"type": "fairness", "capacity": sched.capacity, "tenant_cap": sched.tenant_cap,
+        store.append({"type": "fairness", "scheduler": "shared_fifo" if args.baseline else "fair",
+                      "capacity": sched.capacity, "tenant_cap": sched.tenant_cap,
                       "b_wait_max": max(r.queue_wait_s for r in rs if r.tenant == "tenant-b"),
                       "a_wait_max": max(r.queue_wait_s for r in rs if r.tenant == "tenant-a")})
         return sum(exec_cost(r.billed_seconds or 0, policy) for r in rs)
@@ -201,6 +205,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("bench"); common(p); p.add_argument("--levels", default="1,2,4,8,16,32")
     p.add_argument("--per-level", type=int, default=32)
     p = sub.add_parser("fairness"); common(p, capacity=6)
+    p.add_argument("--baseline", action="store_true", help="one shared FIFO queue, no tenant caps")
     p = sub.add_parser("teardown")
     a = ap.parse_args(argv)
     policy = Policy.from_file(a.policy) if Path(a.policy).exists() else Policy()

@@ -182,3 +182,19 @@ def test_executor_records_every_outcome(tmp_path):
     recs = list(read_jsonl(tmp_path / "r.jsonl"))
     assert sorted(r["status"] for r in recs) == ["backpressure", "ok", "ok", "rejected"]
     assert all(r["policy"]["timeout_s"] == 2 for r in recs)
+
+
+def test_shared_fifo_baseline_makes_b_wait_behind_a():
+    from sandbox_executor.scheduler import SharedFifo
+
+    async def go():
+        s = SharedFifo(capacity=2)
+
+        async def work():
+            await asyncio.sleep(0.02)
+        burst = [asyncio.create_task(s.submit("a", work)) for _ in range(20)]
+        await asyncio.sleep(0.005)
+        _, b_wait = await s.submit("b", work)
+        await asyncio.gather(*burst)
+        return b_wait
+    assert run(go()) > 0.15  # ~ (20 jobs / 2 slots) * 20 ms behind A

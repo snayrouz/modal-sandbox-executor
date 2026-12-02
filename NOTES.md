@@ -69,3 +69,18 @@ case runs only on Modal.
 - Hostile suite, one pass: 8/8 bounded and labelled correctly. Every case
   finished within the 10 s program limit plus about 2 s of setup.
 - Spend for M2 including two failed attempts: $0.0053.
+
+## M3 results (2026-12-02)
+
+- 192 executions at concurrency 1–32: all succeeded. Start latency p50
+  0.73 s, p95 1.66 s, p99 2.33 s; flat across concurrency. 16 exec/s at
+  concurrency 32 (one wave of 32, so a lower bound).
+- Sandbox lifetime as seen by the client averaged about 1 s per execution,
+  about $0.012 per 1,000 executions at 0.25 core / 256 MiB list rates.
+  **TODO** compare with the Modal usage dashboard; the estimate uses
+  client-measured create-to-terminate time.
+- Fairness: with one shared FIFO queue, tenant B's median wait behind
+  tenant A's 40-job burst was 11.8 s; with the fair scheduler it was 0.83 s,
+  and B's first two jobs waited 0 s. B's remaining wait came from its own
+  demand (about 5 concurrent) exceeding its guaranteed 2 slots.
+- Total Modal spend through M3: $0.0096.

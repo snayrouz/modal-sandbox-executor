@@ -118,3 +118,14 @@ class FairScheduler:
             self._running[job.tenant] -= 1
             self._total_running -= 1
             self._pump()
+
+
+class SharedFifo(FairScheduler):
+    """Baseline with no tenant isolation: every request joins one queue in
+    arrival order. Used only to show what fairness buys."""
+
+    def __init__(self, capacity: int, queue: int = 10_000) -> None:
+        super().__init__(capacity=capacity, tenant_cap=capacity, tenant_queue=queue)
+
+    async def submit(self, tenant: str, factory):
+        return await super().submit("shared", factory)
