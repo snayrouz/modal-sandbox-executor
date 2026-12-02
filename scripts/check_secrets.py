@@ -20,15 +20,12 @@ import re
 import subprocess
 import sys
 
-ENV_VARS = ["BASETEN_API_KEY", "FIREWORKS_API_KEY", "FAL_KEY", "ANTHROPIC_API_KEY",
-            "MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET", "OPENAI_API_KEY", "GITHUB_TOKEN"]
+ENV_VARS = ["MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GITHUB_TOKEN"]
 
 PATTERNS = {
     "anthropic": r"sk-ant-[A-Za-z0-9_\-]{20,}",
     "openai-style": r"\bsk-[A-Za-z0-9_\-]{20,}",
-    "fireworks": r"\bfw_[A-Za-z0-9]{20,}",
     "modal-token": r"\b(?:ak|as)-[A-Za-z0-9]{20,}",
-    "fal-key": r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[0-9a-f]{32}\b",
     "github": r"\b(?:ghp|gho|ghs|ghu|github_pat)_[A-Za-z0-9_]{20,}",
     "aws-access-key": r"\bAKIA[0-9A-Z]{16}\b",
     "private-key": r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----",
@@ -41,7 +38,10 @@ SKIP_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp4", ".sqlite", ".
 
 
 def env_values() -> dict[str, str]:
-    return {k: v for k in ENV_VARS if (v := os.environ.get(k, "")) and len(v) >= 8}
+    """Values of this repo's key variables, plus any names listed in
+    SECRET_SCAN_EXTRA_ENV (comma-separated) for keys used elsewhere."""
+    extra = [n.strip() for n in os.environ.get("SECRET_SCAN_EXTRA_ENV", "").split(",") if n.strip()]
+    return {k: v for k in [*ENV_VARS, *extra] if (v := os.environ.get(k, "")) and len(v) >= 8}
 
 
 def scan_text(name: str, text: str, values: dict[str, str]) -> list[str]:

@@ -20,8 +20,8 @@ from typing import Callable
 
 from .policy import Result
 
-CREDENTIAL_ENV_NAMES = ("MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET", "BASETEN_API_KEY", "FIREWORKS_API_KEY",
-                        "FAL_KEY", "ANTHROPIC_API_KEY", "CANARY_SERVICE_SECRET")
+CREDENTIAL_ENV_NAMES = ("MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET", "ANTHROPIC_API_KEY", "OPENAI_API_KEY",
+                        "AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN", "CANARY_SERVICE_SECRET")
 
 
 @dataclass(frozen=True)
