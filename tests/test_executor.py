@@ -74,8 +74,9 @@ def test_fork_heavy_leaves_no_processes_behind():
     case = next(c for c in CASES if c.name == "fork_heavy")
     run(LocalBackend().run(Request(case.code), Policy(timeout_s=1)))
     time.sleep(0.3)
-    out = os.popen("ps -eo args").read()
-    assert "time.sleep(3600)" not in out and "fork()" not in out
+    left = [l for l in os.popen("ps -eo pid,ppid,stat,args").read().splitlines()
+            if l.rstrip().endswith(" -I main.py")]  # the local backend's program processes
+    assert not left, left
 
 
 # ------------------------------------------------------------------ scheduler

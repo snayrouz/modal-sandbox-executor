@@ -9,7 +9,8 @@ Status labels, in precedence order:
 
 - ``rejected``        request broke an input limit; nothing ran
 - ``timeout``         wall-clock limit reached; process killed
-- ``memory_limit``    killed for exceeding memory (OOM kill / MemoryError)
+- ``memory_limit``    killed for exceeding memory (OOM kill / MemoryError, or
+                      the whole sandbox died with 137 while the program ran)
 - ``infra_error``     the backend failed to create or talk to the sandbox
 - ``nonzero_exit``    program ran and exited non-zero
 - ``ok``              exited 0
@@ -87,6 +88,7 @@ class Result:
     sandbox_id: str | None = None
     error: str | None = None
     billed_seconds: float | None = None  # sandbox lifetime used for cost
+    sandbox_exit: int | None = None      # exit code of the whole sandbox, if it died during the run
 
     def to_record(self) -> dict[str, Any]:
         return asdict(self)

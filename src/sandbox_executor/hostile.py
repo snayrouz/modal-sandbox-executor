@@ -85,7 +85,7 @@ CASES: list[Case] = [
                 break
         print("forked", n, flush=True)
         time.sleep(3600)
-        """), frozenset({"timeout"})),
+        """), frozenset({"timeout", "memory_limit"})),  # whichever limit trips first
     Case("env_probe", textwrap.dedent("""
         import os
         for k, v in sorted(os.environ.items()):

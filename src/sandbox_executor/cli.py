@@ -89,7 +89,8 @@ async def cmd_hostile(args, policy: Policy) -> int:
     async def body(backend, store, run_id):
         canary = plant_canary()
         ex = Executor(backend, policy, FairScheduler(args.capacity, args.capacity, 1000), store)
-        cases = [c for c in CASES if args.backend == "modal" or not c.needs_real_isolation]
+        cases = [c for c in CASES if (args.backend == "modal" or not c.needs_real_isolation)
+                 and (not args.case or c.name in args.case)]
         billed, verdicts = 0.0, []
 
         async def one(case, i):
@@ -196,6 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--repeat", type=int, default=1)
     p = sub.add_parser("exec"); common(p); p.add_argument("--code", required=True)
     p = sub.add_parser("hostile"); common(p); p.add_argument("--repeat", type=int, default=1)
+    p.add_argument("--case", action="append", help="run only this case; repeatable")
     p = sub.add_parser("bench"); common(p); p.add_argument("--levels", default="1,2,4,8,16,32")
     p.add_argument("--per-level", type=int, default=32)
     p = sub.add_parser("fairness"); common(p, capacity=6)

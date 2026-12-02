@@ -36,11 +36,22 @@ truth for parameter names.
 - The SDK has no documented file API at the version used, so inputs are
   uploaded through `exec` + stdin as a base64 tarball and extracted with
   `tarfile`'s `data` filter (no absolute paths or `..`).
-- `exec(timeout=)` behaviour on expiry (exit code returned) is not
-  documented. **TODO** confirm in M2; meanwhile `timeout` is inferred from
-  elapsed time ≥ the limit with a non-zero exit.
-- How a sandbox reports an OOM kill is not documented. **TODO** confirm in M2
-  (expect exit 137 or a terminated sandbox).
+- `exec(timeout=)` expiry: observed exit code `-1` (modal 1.7.0). Classified
+  as `timeout`.
+- **Resource limits.** `cpu=` and `memory=` given as plain numbers are
+  *requests* only; the SDK sends a zero limit ("no limit") and sandboxes can
+  burst above them. The first hostile run showed it: the memory blow-up ran
+  for the full 10 s instead of being killed. The backend now passes
+  `(request, limit)` tuples, which the SDK docstring describes as a hard
+  limit for memory and CPU throttling.
+- OOM kill with the limit in place: the exec returns 128 (or 137) with stderr
+  `containerManager.WaitPID failed: EOF`, and the sandbox itself exits 137.
+  Classified as `memory_limit` from the sandbox exit code.
+- A fork storm under a 256 MiB limit ends by timeout or by the memory
+  limit, whichever trips first; both are accepted as bounded.
+- `/proc/1/environ` is readable inside a sandbox. On 2026-12-02 it held only
+  Modal container metadata (image, sandbox and task IDs, region); no
+  credentials and no service canary.
 
 ### Local test double
 
@@ -49,3 +60,12 @@ scrubbed environment and rlimits, inside `unshare --net --pid --kill-child`
 when user namespaces exist. It is for testing the scheduler and policy logic
 offline. It does not hide the host filesystem, so the `host_paths` hostile
 case runs only on Modal.
+
+## M2 results (2026-12-02)
+
+- Network: the client also connects directly to each sandbox at
+  `task-<id>.w.modal.host`; a proxy must allow `*.modal.host`.
+- First execution: create to ready 1.3 s, program 0.1 s.
+- Hostile suite, one pass: 8/8 bounded and labelled correctly. Every case
+  finished within the 10 s program limit plus about 2 s of setup.
+- Spend for M2 including two failed attempts: $0.0053.

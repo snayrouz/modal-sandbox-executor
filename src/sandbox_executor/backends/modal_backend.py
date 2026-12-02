@@ -2,7 +2,7 @@
 
 Lifecycle per request (SDK calls checked against modal 1.7.0):
 
-1. ``modal.Sandbox.create(app=..., image=..., cpu=..., memory=...,
+1. ``modal.Sandbox.create(app=..., image=..., cpu=(req, limit), memory=(req, limit),
    block_network=..., timeout=..., workdir="/work", tags=...)``
 2. upload inputs: ``sb.exec("python3", "-c", UNPACK)`` reading a base64 tar
    from stdin (no reliance on a filesystem API that varies by SDK version)
@@ -93,7 +93,11 @@ class ModalBackend:
         try:
             app = await self._get_app()
             sb = await self.modal.Sandbox.create.aio(
-                app=app, image=self.image, cpu=policy.cpu_cores, memory=policy.memory_mib,
+                app=app, image=self.image,
+                # (request, limit): a bare number is only a request and lets the
+                # sandbox burst without bound, which a hostile program will use
+                cpu=(policy.cpu_cores, policy.cpu_cores),
+                memory=(policy.memory_mib, policy.memory_mib),
                 block_network=policy.block_network, timeout=policy.timeout_s + LIFETIME_SLACK_S,
                 workdir="/work", region=self.region,
                 tags={**PROJECT_TAG, "run": self.run_id, "tenant": req.tenant[:60]})
@@ -109,13 +113,25 @@ class ModalBackend:
                 self._read_capped(proc.stderr, policy.max_output_bytes),
                 proc.wait.aio()), policy.timeout_s + SETUP_DEADLINE_S)
             duration = time.perf_counter() - t_run
-            timed_out = duration >= policy.timeout_s - 0.05 and code != 0
+            # exec(timeout=) expiry returns -1 (observed 2026-12-02, modal 1.7.0)
+            timed_out = code == -1 or (duration >= policy.timeout_s - 0.05 and code != 0)
             stdout, out_cut = cap(out, policy.max_output_bytes)
             stderr, err_cut = cap(err, policy.max_output_bytes)
-            status = classify(timed_out=timed_out, exit_code=code, stderr=stderr)
+            # When a hard limit kills the container, exec ends with a transport
+            # error ("WaitPID failed: EOF"); the sandbox's own exit code says why.
+            container_died = "containerManager.WaitPID" in stderr
+            sandbox_exit = None
+            if container_died:
+                try:
+                    sandbox_exit = await asyncio.wait_for(sb.wait.aio(raise_on_termination=False), 15)
+                    sandbox_exit = sb.returncode
+                except Exception:
+                    sandbox_exit = None
+            status = classify(timed_out=timed_out, exit_code=code, stderr=stderr,
+                              oom_killed=container_died and sandbox_exit in (137, None) and not timed_out)
             return Result(rid, req.tenant, status, code, stdout, stderr, out_cut, err_cut, duration,
                           start_latency, None, None, self.name, sandbox_id=sb.object_id,
-                          billed_seconds=time.perf_counter() - t_create)
+                          billed_seconds=time.perf_counter() - t_create, sandbox_exit=sandbox_exit)
         except Exception as exc:
             return Result(rid, req.tenant, "infra_error", None, "", "", False, False, None,
                           start_latency, None, None, self.name,
