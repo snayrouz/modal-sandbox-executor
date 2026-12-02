@@ -1,0 +1,11 @@
+# Default execution policy. Every field is documented in src/sandbox_executor/policy.py.
+cpu_cores: 0.25          # Modal physical cores (1 core = 2 vCPU)
+memory_mib: 256
+timeout_s: 10
+max_output_bytes: 64000
+block_network: true
+max_code_bytes: 100000
+max_file_bytes: 1000000
+max_total_input_bytes: 2000000
+max_files: 20
+max_processes: 64

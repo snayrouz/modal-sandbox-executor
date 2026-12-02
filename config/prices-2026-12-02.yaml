@@ -1,0 +1,15 @@
+# Modal list prices read from https://modal.com/pricing on 2026-12-02.
+# Sandboxes are billed at non-preemptible rates. Re-check before each real run.
+retrieved: 2026-12-02
+source: https://modal.com/pricing
+sandbox:
+  cpu_per_core_second: 0.00003942     # one "core" = one physical core = 2 vCPU
+  memory_per_gib_second: 0.00000667
+  min_cores: 0.125
+  min_memory_gib: 0.125               # 128 MiB
+function:
+  cpu_per_core_second: 0.0000131
+  memory_per_gib_second: 0.00000222
+plan_limits:
+  starter_containers: 250
+  starter_free_credits_usd_per_month: 30
