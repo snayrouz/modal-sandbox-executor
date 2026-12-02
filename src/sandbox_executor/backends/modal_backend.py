@@ -35,6 +35,7 @@ UNPACK = ("import base64,io,sys,tarfile;"
           "tarfile.open(fileobj=io.BytesIO(base64.b64decode(sys.stdin.read())))"
           ".extractall('/work', filter='data')")
 LIFETIME_SLACK_S = 60  # sandbox outlives the program by this much at most
+SETUP_DEADLINE_S = 45  # create + upload must finish within this, or the sandbox is killed
 
 
 def _pack(req: Request) -> str:
@@ -75,6 +76,15 @@ class ModalBackend:
                 kept += data[: limit + 1 - len(kept)]
         return bytes(kept)
 
+    async def _upload(self, sb, req: Request) -> None:
+        up = await sb.exec.aio("python3", "-c", UNPACK, timeout=30)
+        up.stdin.write(_pack(req).encode())
+        up.stdin.write_eof()
+        await up.stdin.drain.aio()
+        if await up.wait.aio() != 0:
+            err = (await up.stderr.read.aio())[-500:]
+            raise RuntimeError(f"input upload failed: {err}")
+
     async def run(self, req: Request, policy: Policy) -> Result:
         rid = req.request_id or uuid.uuid4().hex
         sb = None
@@ -88,21 +98,16 @@ class ModalBackend:
                 workdir="/work", region=self.region,
                 tags={**PROJECT_TAG, "run": self.run_id, "tenant": req.tenant[:60]})
             self._live[rid] = sb
-            up = await sb.exec.aio("python3", "-c", UNPACK, timeout=30)
-            up.stdin.write(_pack(req).encode())
-            up.stdin.write_eof()
-            await up.stdin.drain.aio()
-            if await up.wait.aio() != 0:
-                err = (await up.stderr.read.aio())[-500:]
-                raise RuntimeError(f"input upload failed: {err}")
+            await asyncio.wait_for(self._upload(sb, req), SETUP_DEADLINE_S)
             start_latency = time.perf_counter() - t_create
 
             t_run = time.perf_counter()
             proc = await sb.exec.aio("python3", "-I", ENTRYPOINT, timeout=policy.timeout_s,
                                      workdir="/work", text=False)
-            out, err = await asyncio.gather(self._read_capped(proc.stdout, policy.max_output_bytes),
-                                            self._read_capped(proc.stderr, policy.max_output_bytes))
-            code = await proc.wait.aio()
+            out, err, code = await asyncio.wait_for(asyncio.gather(
+                self._read_capped(proc.stdout, policy.max_output_bytes),
+                self._read_capped(proc.stderr, policy.max_output_bytes),
+                proc.wait.aio()), policy.timeout_s + SETUP_DEADLINE_S)
             duration = time.perf_counter() - t_run
             timed_out = duration >= policy.timeout_s - 0.05 and code != 0
             stdout, out_cut = cap(out, policy.max_output_bytes)
